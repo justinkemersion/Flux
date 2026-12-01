@@ -6,7 +6,7 @@ section: getting-started
 
 # Installation
 
-You need **Node.js 20+** and **curl** for the hosted installer. The CLI talks to the Flux **control plane API** using an API token you create in the dashboard.
+You need **Node.js 20 or newer** and **curl**. The installer writes one self-contained JavaScript file. It does not install this repository, pnpm, or npm packages. The CLI then talks to the Flux **control plane API** using an API token you create in the dashboard.
 
 ## What you will learn
 
@@ -20,7 +20,7 @@ The CLI is the primary operator surface for **create**, **push**, **list**, life
 
 ## How it works
 
-1. Run the installer (default binary path `~/.local/bin`).
+1. Run the installer. It checks that `node` is 20 or newer, downloads the CLI, and writes `~/.local/bin/flux` only after the download checks pass. Running it again replaces that file the same way.
 2. Export `FLUX_API_BASE` pointing at your dashboard origin + `/api` (no trailing slash).
 3. Export `FLUX_API_TOKEN` from **Settings → API keys** in the dashboard.
 4. Run `flux login` to verify.
@@ -34,7 +34,11 @@ curl -sL https://flux.vsl-base.com/install | bash
 # curl -sL https://flux.vsl-base.com/install | bash -s /usr/local/bin
 ```
 
-Ensure `flux` is on your `PATH` (for example `export PATH="$HOME/.local/bin:$PATH"`).
+The script is `GET /install`. It downloads `GET /api/install/cli` (or `FLUX_INSTALL_CLI_URL`, if you set that to another `http://` or `https://` URL). A non-200 response, a short or truncated body, a missing `#!/usr/bin/env node` first line, a missing `X-Flux-Cli-Sha256` header, or a checksum mismatch stops the install and leaves any existing `flux` file in place. The file is a CommonJS build with the Flux workspace packages included. Node runs it through the `#!/usr/bin/env node` shebang.
+
+Docker over SSH (`DOCKER_HOST=ssh://…`) is not included: the native `ssh2` module cannot be shipped in that file. Commands that talk to the control plane do not need it. A local Docker socket does not need it either.
+
+Ensure `flux` is on your `PATH` (for example `export PATH="$HOME/.local/bin:$PATH"`). The installer prints that line when the directory is missing from `PATH`.
 
 ### Environment
 
@@ -53,7 +57,7 @@ flux login
 
 ### Updating the CLI
 
-The installer downloads a bundled binary from **`GET /api/install/cli`**. Re-run the installer after platform releases that add commands:
+Re-run the same installer after a platform release. `flux --version` prints the package version on the first line and `commit <git sha>` on the second. That commit is the one embedded when the file was built. `flux version --json` prints the same values plus provenance status.
 
 ```bash
 curl -sL https://flux.vsl-base.com/install | bash

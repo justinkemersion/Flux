@@ -1,10 +1,29 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "tsup";
 
 const packageDir = dirname(fileURLToPath(import.meta.url));
+const ssh2Stub = resolve(packageDir, "scripts/ssh2-optional-stub.cjs");
+
+/**
+ * `ssh2` is a native addon that docker-modem imports unconditionally. Bundle a stub
+ * so the published CLI starts without it. Real SSH transports are refused at connect.
+ */
+function optionalSsh2Plugin() {
+  return {
+    name: "flux-optional-ssh2",
+    setup(build: {
+      onResolve: (
+        options: { filter: RegExp },
+        callback: () => { path: string },
+      ) => void;
+    }) {
+      build.onResolve({ filter: /^ssh2$/ }, () => ({ path: ssh2Stub }));
+    },
+  };
+}
 
 function git(args: string[]): string | null {
   try {
@@ -82,22 +101,14 @@ export default defineConfig({
   bundle: true,
   // Shebang comes from src/index.ts; avoid duplicating tsup banner (breaks tsup parse).
   outExtension: () => ({ js: ".cjs" }),
-  // Single-file bundle for `curl …/api/install/cli | node` — no adjacent node_modules.
-  // Do not bundle `@flux/core` (root): it pulls dockerode / native addons. Use `@flux/core/standalone` only.
-  noExternal: [
-    "@flux/core/backup-trust",
-    "@flux/core/contract-versions",
-    "@flux/core/control-plane-provenance",
-    "@flux/core/standalone",
-    "@flux/sdk",
-    "chalk",
-    "commander",
-    "open",
-    "ora",
-    "strip-ansi",
-    "zod",
-  ],
+  // One file for `GET /api/install/cli`. tsup externalizes production dependencies
+  // unless `noExternal` matches, which is why a short allowlist left new
+  // `@flux/core/*` subpaths as runtime `require`s. Bundle every JavaScript
+  // dependency. `ssh2` is rewritten to scripts/ssh2-optional-stub.cjs because
+  // docker-modem imports that native addon at load time.
+  noExternal: [/.*/],
   external: [],
+  esbuildPlugins: [optionalSsh2Plugin()],
   esbuildOptions: (o) => {
     o.legalComments = "none";
   },
