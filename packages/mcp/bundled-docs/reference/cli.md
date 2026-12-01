@@ -58,7 +58,7 @@ The same **Codex** contract JSON is available from the dashboard at **`GET /api/
 
 ## How it works
 
-Install: [Installation](/docs/getting-started/installation).
+Install: [Installation](/docs/getting-started/installation). The hosted installer needs Node.js 20+ and curl. `flux --version` prints the package version and the git commit baked into that build.
 
 ### Foundry / app repo workflow
 

@@ -1,6 +1,9 @@
 # CLI build provenance and the stale-artifact guard
 
 Operators run the **compiled** CLI (`packages/cli/dist/index.cjs`), not the TypeScript sources.
+`GET /api/install/cli` serves that file. The build bundles workspace packages and other
+pure JavaScript dependencies into it, so a machine with Node.js 20+ can run it without
+the monorepo or `node_modules`. The native `ssh2` addon is not included.
 A bundle built before a fix landed keeps executing the old logic, and the pinned version string
 cannot reveal it: `flux -V` reports the same `2.0.1` for every build of that release line.
 
@@ -43,6 +46,10 @@ its provenance is printed rather than silently trusted. Dirtiness ignores **untr
 which cannot be imported by committed code.
 
 ## Inspecting provenance
+
+`flux --version` (and `flux -V`, `flux version`) prints two lines: the package version, then
+`commit` and the full source SHA embedded at build time. A build that could not read git
+prints `commit unknown`.
 
 ```bash
 flux version --json

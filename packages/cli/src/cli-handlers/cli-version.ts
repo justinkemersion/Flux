@@ -37,6 +37,17 @@ async function fetchRemoteCliVersion(): Promise<string | null> {
   }
 }
 
+/**
+ * Human `flux --version` / `flux -V` / `flux version` text.
+ * Always includes the package version and the commit embedded at build time.
+ * A missing or non-hex commit is `unknown` (source runtime, or a build without git).
+ */
+export function formatHumanVersion(version: string, sourceSha: string | null): string {
+  const trimmed = sourceSha?.trim() ?? "";
+  const commit = /^[0-9a-f]{7,64}$/i.test(trimmed) ? trimmed : "unknown";
+  return `${version}\ncommit ${commit}`;
+}
+
 /** Machine-readable build provenance for operators and preflight scripts. */
 export function buildVersionJson(): string {
   const { provenance, checkout, verdict } = inspectCliProvenance();
@@ -67,7 +78,7 @@ export async function runVersionOutput(
   }
   const { cliDimHint } = await import("../utils/cli-audience");
   const { provenance, verdict } = inspectCliProvenance();
-  console.log(provenance.version);
+  console.log(formatHumanVersion(provenance.version, provenance.sourceSha));
   cliDimHint(`build: ${verdict.status} — ${verdict.detail}`);
   const remote = await fetchRemoteCliVersion();
   if (remote && isRemoteVersionNewer(remote, provenance.version)) {
@@ -82,18 +93,19 @@ export async function cmdUpdate(): Promise<void> {
     origin.endsWith("/") ? origin : `${origin}/`,
   ).href;
   const v = await fetchRemoteCliVersion();
+  const install = new URL(
+    "/install",
+    origin.endsWith("/") ? origin : `${origin}/`,
+  ).href;
   console.log(
-    chalk.dim("flux update — pull latest bundle, then run with node (Node 20+):"),
+    chalk.dim(
+      "flux update — re-run the installer (Node.js 20+). It checks the download before replacing flux:",
+    ),
   );
   console.log();
-  console.log(
-    `  curl -fsSL ${bundle} -o /tmp/flux.cjs && node /tmp/flux.cjs --help`,
-  );
+  console.log(`  curl -fsSL ${install} | bash`);
   console.log();
-  console.log(chalk.dim("Or copy to a dir on PATH:"));
-  console.log(
-    `  curl -fsSL ${bundle} -o flux && chmod +x flux && mv flux ~/.local/bin/`,
-  );
+  console.log(chalk.dim(`Bundle: ${bundle}`));
   if (v) {
     console.log();
     console.log(chalk.dim(`Control plane version: ${v}`));

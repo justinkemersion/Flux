@@ -189,7 +189,18 @@ Root scripts: [`package.json`](package.json) — `pnpm typecheck`, `pnpm test`, 
 
 ## Core workflows
 
-### Install / bootstrap
+### Install the CLI
+
+App developers and operators install the `flux` command with **Node.js 20+** and **curl**. The installer downloads one self-contained JavaScript file from `GET /api/install/cli` and writes `~/.local/bin/flux` after a checksum check. It does not install this repository or any npm packages.
+
+```bash
+curl -sL https://flux.vsl-base.com/install | bash
+flux --version   # version, then `commit <sha>`
+```
+
+Details, including the Node check and what a failed download does: [`docs/pages/getting-started/installation.md`](docs/pages/getting-started/installation.md).
+
+### Develop this repository
 
 ```bash
 git clone <repo-url>
@@ -198,7 +209,7 @@ pnpm install
 pnpm run flux -- --help
 ```
 
-**Prerequisites:** Node.js 20+, pnpm, Docker Engine (socket or `DOCKER_HOST`).
+**Prerequisites:** Node.js 20+, pnpm, Docker Engine (socket or `DOCKER_HOST`). The `pnpm run flux` command runs TypeScript from this checkout. The installed command above is a separate build artifact.
 
 ### CLI login / whoami
 
@@ -668,4 +679,4 @@ Summary:
 
 ---
 
-- Last reviewed: `2026-10-09`
+- Last reviewed: `2026-12-01`

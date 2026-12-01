@@ -78,3 +78,34 @@ jobs:
           FLUX_SMOKE_KNOWN_HOST: ${{ secrets.FLUX_SMOKE_KNOWN_HOST }}
           FLUX_SMOKE_BEARER: ${{ secrets.FLUX_SMOKE_BEARER }}
         run: ./bin/e2e-v2-shared-smoke.sh
+
+  # The unit suite runs the CLI from the repo, where Node can still resolve
+  # workspace packages. This job installs the served artifact in a container
+  # that has Node and curl and nothing from the checkout.
+  cli-install-smoke:
+    name: CLI install smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build @flux/cli the way the dashboard image does
+        run: pnpm --filter @flux/cli build
+        env:
+          FLUX_BUILD_SOURCE_SHA: ${{ github.sha }}
+          FLUX_BUILD_DIRTY: "0"
+          FLUX_BUILD_TIMESTAMP: "2026-01-01T00:00:00.000Z"
+
+      - name: Install and run the CLI in a clean Node container
+        run: ./scripts/cli-install-smoke.sh
+        env:
+          FLUX_EXPECT_SHA: ${{ github.sha }}

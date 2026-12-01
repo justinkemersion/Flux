@@ -16,7 +16,7 @@ host git checkout ($REPO_ROOT)
   └─ bin/deploy-web.sh reads HEAD + dirty state          ← only place that can see .git
       └─ docker compose build (context = repo root, .dockerignore excludes .git)
           ├─ ARG FLUX_BUILD_SOURCE_SHA / _DIRTY / _TIMESTAMP  → builder ENV
-          ├─ pnpm --filter @flux/cli build      → dist/index.cjs (served by /api/install/cli)
+          ├─ pnpm --filter @flux/cli build      → dist/index.cjs (self-contained; served by /api/install/cli)
           └─ pnpm --filter dashboard build      → .next/standalone (provenance inlined here)
               └─ image flux-web:latest, also tagged flux-web:<sha>
                   └─ container flux-web (compose, Traefik-routed)
