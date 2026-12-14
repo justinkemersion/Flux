@@ -21,7 +21,6 @@ services:
       - "--providers.docker=true"
       - "--providers.docker.exposedbydefault=false"
       - "--providers.docker.network=flux-network"
-      - "--providers.docker.httpClientTimeout=300s"
       # flux-web atomically reconciles exact-host v2 TLS routers here from the catalog.
       - "--providers.file.directory=/dynamic"
       - "--providers.file.watch=true"
