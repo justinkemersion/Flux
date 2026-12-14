@@ -577,6 +577,40 @@ async function runDocker(args: string[]): Promise<string> {
 }
 
 /**
+ * Throwaway restore-verify container.
+ *
+ * Official Postgres images (default `postgres:17-alpine`) declare
+ * `VOLUME /var/lib/postgresql/data`, so `docker run` with no mount there
+ * creates an anonymous volume. Both cleanup paths force-remove the container.
+ * `docker rm -f` does not delete that volume, and the force-remove also skips
+ * `--rm`'s volume cleanup. `-v` removes anonymous volumes only.
+ *
+ * PGDATA stays on the volume. A `--tmpfs` mount would hold the full restore
+ * plus WAL in RAM (Docker's default tmpfs cap is half of host memory) and can
+ * fail a restore that fits on disk, on the same host as the live database.
+ */
+export function backupVerifyDockerRunArgs(input: {
+  containerName: string;
+  password: string;
+  image: string;
+}): string[] {
+  return [
+    "run",
+    "--rm",
+    "--name",
+    input.containerName,
+    "-d",
+    "-e",
+    `POSTGRES_PASSWORD=${input.password}`,
+    input.image,
+  ];
+}
+
+export function backupVerifyDockerRmArgs(containerName: string): string[] {
+  return ["rm", "-f", "-v", containerName];
+}
+
+/**
  * Stream a pg_dump custom-format file into `pg_restore` inside the container.
  * Avoids bind-mounting `backup.localPath`: that path lives in flux-web's filesystem, but
  * `docker run -v` sources are resolved on the Docker **host**, so the mount often becomes an empty directory.
@@ -750,20 +784,17 @@ export async function verifyBackupRestore(backupId: string): Promise<void> {
     let created = false;
     try {
       try {
-        await runDocker(["rm", "-f", verifyName]);
+        await runDocker(backupVerifyDockerRmArgs(verifyName));
       } catch {
         // best-effort pre-cleanup
       }
-      await runDocker([
-        "run",
-        "--rm",
-        "--name",
-        verifyName,
-        "-d",
-        "-e",
-        `POSTGRES_PASSWORD=${verifyPassword}`,
-        image,
-      ]);
+      await runDocker(
+        backupVerifyDockerRunArgs({
+          containerName: verifyName,
+          password: verifyPassword,
+          image,
+        }),
+      );
       created = true;
       await waitForPgReady(verifyName, verifyPassword, 30_000);
 
@@ -889,7 +920,7 @@ export async function verifyBackupRestore(backupId: string): Promise<void> {
     } finally {
       if (created) {
         try {
-          await runDocker(["rm", "-f", verifyName]);
+          await runDocker(backupVerifyDockerRmArgs(verifyName));
         } catch {
           // Container may already be removed; ignore cleanup failures.
         }
