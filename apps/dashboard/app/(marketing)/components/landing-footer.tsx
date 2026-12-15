@@ -10,7 +10,7 @@ export function LandingFooter() {
         aria-label="Footer"
         className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between"
       >
-        <p className="text-xs text-zinc-600">Flux — a foundry for small durable apps.</p>
+        <p className="text-xs text-zinc-600">Hosted PostgreSQL for small apps.</p>
         <ul className="flex flex-wrap items-center gap-x-6 gap-y-2">
           <li>
             <Link href="/docs/introduction/what-is-flux" className={linkClass}>
