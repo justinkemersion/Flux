@@ -17,41 +17,41 @@ export type ShowcaseApp = {
 
 export const SHOWCASE_APPS: ShowcaseApp[] = [
   {
-    id: "vessel-ledger",
-    name: "Vessel Ledger",
-    description: "A calm ledger for obligations and recurring records.",
-    status: "Demo Ready",
-    href: "https://ledger.vsl-base.com/",
-  },
-  {
-    id: "habitat",
-    name: "Habitat",
-    description: "Persistent atmosphere context for conscious home-building.",
-    status: "Demo Ready",
-    href: "https://habitat.vsl-base.com/",
-  },
-  {
-    id: "mailpilot-ai",
-    name: "MailPilot AI",
-    description: "Inbox maintenance for real life.",
-    href: "https://mailpilot.vsl-base.com/",
-  },
-  {
-    id: "bloom-atelier",
-    name: "Bloom Atelier",
-    description: "An editorial marketplace for independent makers.",
-    href: "https://bloom.vsl-base.com/",
-  },
-  {
     id: "yeastcoast",
     name: "YeastCoast",
-    description: "A brewing project for repeatable, classic-quality beer.",
-    href: "https://yeastcoast.vsl-base.com",
+    description: "Public recipes and brew logs for homebrewers.",
+    href: "https://yeastcoast.vsl-base.com/",
   },
   {
     id: "logos-engine",
     name: "Logos Engine",
-    description: "Read the Greek world from the source.",
+    description: "Read Homer and Plato from the Greek, with English beside it.",
     href: "https://logos.vsl-base.com/",
+  },
+  {
+    id: "the-shelf",
+    name: "The Shelf",
+    description: "Essays you can read, with the notes that started them.",
+    href: "https://theshelf.vsl-base.com/",
+  },
+  {
+    id: "living-language",
+    name: "Living Language",
+    description: "Spanish for whatever you are doing right now.",
+    href: "https://livinglanguage.vsl-base.com/",
+  },
+  {
+    id: "vessel-ledger",
+    name: "Vessel Ledger",
+    description: "A household ledger for bills and recurring payments.",
+    status: "Demo Ready",
+    href: "https://ledger.vsl-base.com/",
+  },
+  {
+    id: "bloom-atelier",
+    name: "Bloom Atelier",
+    description: "Browse handmade pieces from small studios.",
+    status: "Demo Ready",
+    href: "https://bloom.vsl-base.com/",
   },
 ];
