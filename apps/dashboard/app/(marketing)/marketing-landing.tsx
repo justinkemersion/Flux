@@ -1,7 +1,6 @@
 import { AgentAccessSection } from "./components/agent-access-section";
 import { AppShowcase } from "./components/app-showcase";
 import { BuildSection } from "./components/build-section";
-import { DemoPhilosophy } from "./components/demo-philosophy";
 import { FoundrySection } from "./components/foundry-section";
 import { Hero } from "./components/hero";
 import { LandingFooter } from "./components/landing-footer";
@@ -13,9 +12,6 @@ export function MarketingLanding() {
       <Hero />
       <div className="mt-24 sm:mt-32">
         <AppShowcase />
-      </div>
-      <div className="mt-24 sm:mt-32">
-        <DemoPhilosophy />
       </div>
       <div className="mt-24 sm:mt-32">
         <AgentAccessSection />

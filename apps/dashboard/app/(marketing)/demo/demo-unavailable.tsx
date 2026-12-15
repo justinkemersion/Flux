@@ -7,7 +7,7 @@ export function DemoUnavailable() {
     <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-6 py-16 sm:px-8 sm:py-24">
       <section className="text-left">
         <p className={sectionLabelClass}>Demo</p>
-        <h1 className={sectionTitleClass}>Flux demo is not configured on this host.</h1>
+        <h1 className={sectionTitleClass}>{"The Flux demo isn't available right now."}</h1>
         <p className="mt-4 max-w-xl text-sm leading-relaxed text-zinc-400">
           You can still explore demo-ready apps built on Flux — real interfaces with seeded data
           and no private secrets.

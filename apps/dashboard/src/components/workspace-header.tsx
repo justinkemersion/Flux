@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signIn, signOut, useSession } from "next-auth/react";
-import { useEffect, useState } from "react";
 
 const focusable =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/40 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-50 dark:focus-visible:ring-zinc-500/35 dark:focus-visible:ring-offset-zinc-950";
@@ -14,17 +13,6 @@ const focusableLanding =
 const barMuted = "text-xs text-zinc-500 dark:text-zinc-500";
 
 const barMutedLanding = "text-xs text-zinc-500";
-
-function formatUtc(d: Date): string {
-  const p = (n: number) => n.toString().padStart(2, "0");
-  const y = d.getUTCFullYear();
-  const mo = p(d.getUTCMonth() + 1);
-  const day = p(d.getUTCDate());
-  const h = p(d.getUTCHours());
-  const m = p(d.getUTCMinutes());
-  const s = p(d.getUTCSeconds());
-  return `${y}-${mo}-${day} ${h}:${m}:${s} UTC`;
-}
 
 export function WorkspaceHeader() {
   const pathname = usePathname();
@@ -55,45 +43,16 @@ export function WorkspaceHeader() {
   return (
     <header className={`relative z-40 w-full ${headerSurface}`}>
       <div
-        className={`mx-auto flex w-full items-center gap-4 px-4 py-3 sm:px-8 sm:px-10 ${contentMaxClassName}`}
+        className={`mx-auto flex w-full items-center justify-between gap-4 px-4 py-3 sm:px-8 sm:px-10 ${contentMaxClassName}`}
         role="navigation"
         aria-label="Primary"
       >
-        <div className="min-w-0 flex-1 text-left">
-          <Link href="/" className={brandClass}>
-            Flux
-          </Link>
-        </div>
-        <div className="shrink-0 text-center">
-          <UtcClock isLanding={isLanding} />
-        </div>
-        <div className="min-w-0 flex-1 text-right">
-          <StatusBarSession isLanding={isLanding} />
-        </div>
+        <Link href="/" className={brandClass}>
+          Flux
+        </Link>
+        <StatusBarSession isLanding={isLanding} />
       </div>
     </header>
-  );
-}
-
-function UtcClock({ isLanding }: { isLanding: boolean }) {
-  const [now, setNow] = useState(() => new Date());
-  const muted = isLanding ? barMutedLanding : barMuted;
-
-  useEffect(() => {
-    const id = setInterval(() => {
-      setNow(new Date());
-    }, 1000);
-    return () => clearInterval(id);
-  }, []);
-
-  return (
-    <time
-      className={`${muted} whitespace-nowrap tabular-nums`}
-      dateTime={now.toISOString()}
-      suppressHydrationWarning
-    >
-      {formatUtc(now)}
-    </time>
   );
 }
 
