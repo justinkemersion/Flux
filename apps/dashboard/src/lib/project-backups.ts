@@ -7,10 +7,12 @@ import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import {
+  decideScheduledBackupDisposition,
   selectFailedBackupsWithNewerRestoreVerified,
   selectRestoreVerifiedBackupsForRetention,
   type BackupFreshnessClassification,
   type EffectiveBackupPolicy,
+  type ScheduledBackupDisposition,
 } from "@flux/core/backup-policy";
 import { defaultTenantApiSchemaFromProjectId } from "@flux/core/api-schema-strategy";
 import { pgRestoreRejectedReason } from "@flux/core/backup-restore-roles";
@@ -29,6 +31,12 @@ import {
   type RestoreVerifyToc,
 } from "@/src/lib/backup-restore-verify-outcome";
 import { probeBackupArtifactOnDisk } from "@/src/lib/backup-artifact-probe";
+import {
+  fingerprintCustomDumpFile,
+  fingerprintSidecarPath,
+  readFingerprintSidecar,
+  writeFingerprintSidecar,
+} from "@/src/lib/backup-dump-fingerprint";
 import { backupLocks, projectBackups, projects } from "@/src/db/schema";
 import {
   getBackupStorage,
@@ -90,6 +98,25 @@ export function failedBackupCatalogPatch(error: string): {
 }
 
 export type BackupRow = typeof projectBackups.$inferSelect;
+
+/** Catalog fields written when restore verification succeeds, including a re-verify. */
+export function restoreVerifiedCatalogPatch(now: Date = new Date()): {
+  restoreVerificationStatus: "restore_verified";
+  restoreVerificationAt: Date;
+  restoreVerificationError: null;
+  artifactValidationStatus: "artifact_valid";
+  artifactValidationAt: Date;
+  artifactValidationError: null;
+} {
+  return {
+    restoreVerificationStatus: "restore_verified",
+    restoreVerificationAt: now,
+    restoreVerificationError: null,
+    artifactValidationStatus: "artifact_valid",
+    artifactValidationAt: now,
+    artifactValidationError: null,
+  };
+}
 
 export type LocalArtifactDisplayStatus = "present" | "missing";
 
@@ -298,14 +325,20 @@ export async function createBackupForProject(input: {
   slug: string;
   hash: string;
   mode: BackupEngineMode;
+  /** Move this already-written custom dump into the catalog instead of running pg_dump. */
+  preparedDumpPath?: string;
+  /** Caller holds `backup:create:<projectId>`. */
+  lockHeld?: boolean;
 }): Promise<BackupRow> {
   const lockKey = `backup:create:${input.projectId}`;
-  await acquireBackupLock({
-    lockKey,
-    operation: "create",
-    projectId: input.projectId,
-    ttlMs: CREATE_LOCK_TTL_MS,
-  });
+  if (!input.lockHeld) {
+    await acquireBackupLock({
+      lockKey,
+      operation: "create",
+      projectId: input.projectId,
+      ttlMs: CREATE_LOCK_TTL_MS,
+    });
+  }
   let queuedId: string | null = null;
   try {
     const db = getDb();
@@ -355,25 +388,21 @@ export async function createBackupForProject(input: {
       .set({ status: "running", localPath, error: null })
       .where(eq(projectBackups.id, queued.id));
 
-    const pm = getProjectManager();
-    const stream =
-      input.mode === "v2_shared"
-        ? await getV2SharedTenantBackupStream({ projectId: input.projectId })
-        : await pm.getProjectCustomBackupStream(input.slug, input.hash);
-    const hash = createHash("sha256");
-    const sink = createWriteStream(localPath);
-    stream.on("data", (chunk: Buffer | string | Uint8Array) => {
-      hash.update(chunk);
-    });
-    await pipeline(stream, sink);
-    const fs = await stat(localPath);
-    const checksumSha256 = hash.digest("hex");
+    const source = input.preparedDumpPath
+      ? createReadStream(input.preparedDumpPath)
+      : await openProjectDumpStream(input);
+    const written = await writeHashedDump(source, localPath);
+    if (input.preparedDumpPath) {
+      await unlink(input.preparedDumpPath).catch(() => undefined);
+    }
+    await recordDumpFingerprint(localPath);
+    const checksumSha256 = written.checksumSha256;
 
     const [completed] = await db
       .update(projectBackups)
       .set({
         status: "complete",
-        sizeBytes: Number(fs.size),
+        sizeBytes: written.sizeBytes,
         checksumSha256,
         completedAt: new Date(),
       })
@@ -395,7 +424,84 @@ export async function createBackupForProject(input: {
     }
     throw err;
   } finally {
-    await releaseBackupLock(lockKey);
+    if (!input.lockHeld) {
+      await releaseBackupLock(lockKey);
+    }
+  }
+}
+
+async function openProjectDumpStream(input: {
+  projectId: string;
+  slug: string;
+  hash: string;
+  mode: BackupEngineMode;
+}) {
+  if (input.mode === "v2_shared") {
+    return getV2SharedTenantBackupStream({ projectId: input.projectId });
+  }
+  return getProjectManager().getProjectCustomBackupStream(input.slug, input.hash);
+}
+
+async function writeHashedDump(
+  source: NodeJS.ReadableStream,
+  destPath: string,
+): Promise<{ sizeBytes: number; checksumSha256: string }> {
+  const hash = createHash("sha256");
+  let sizeBytes = 0;
+  const sink = createWriteStream(destPath);
+  source.on("data", (chunk: Buffer | string | Uint8Array) => {
+    hash.update(chunk);
+    sizeBytes += typeof chunk === "string" ? Buffer.byteLength(chunk) : chunk.byteLength;
+  });
+  await pipeline(source, sink);
+  return { sizeBytes, checksumSha256: hash.digest("hex") };
+}
+
+async function recordDumpFingerprint(dumpPath: string): Promise<void> {
+  try {
+    const fingerprint = await fingerprintCustomDumpFile(dumpPath);
+    await writeFingerprintSidecar(dumpPath, fingerprint);
+  } catch (err: unknown) {
+    const detail = err instanceof Error ? err.message : String(err);
+    logBackupScheduler(`content fingerprint skipped path=${dumpPath} error=${detail}`);
+  }
+}
+
+async function fingerprintOfStoredDump(dumpPath: string): Promise<string | null> {
+  const cached = await readFingerprintSidecar(dumpPath);
+  if (cached) return cached;
+  try {
+    const fingerprint = await fingerprintCustomDumpFile(dumpPath);
+    await writeFingerprintSidecar(dumpPath, fingerprint);
+    return fingerprint;
+  } catch {
+    return null;
+  }
+}
+
+async function dumpProjectToTempFile(
+  project: Pick<PlatformBackupProjectRow, "id" | "slug" | "hash" | "mode">,
+): Promise<string> {
+  const storage = getBackupStorage();
+  await storage.ensureRoots();
+  const dest = path.join(
+    storage.absoluteLocalRoot(),
+    project.id,
+    `.pending-${randomUUID()}.dump`,
+  );
+  await mkdir(path.dirname(dest), { recursive: true });
+  try {
+    const source = await openProjectDumpStream({
+      projectId: project.id,
+      slug: project.slug,
+      hash: project.hash,
+      mode: project.mode,
+    });
+    await writeHashedDump(source, dest);
+    return dest;
+  } catch (err: unknown) {
+    await unlink(dest).catch(() => undefined);
+    throw err;
   }
 }
 
@@ -727,7 +833,10 @@ async function waitForPgReady(
   throw new Error("Timed out waiting for disposable Postgres to become ready.");
 }
 
-export async function verifyBackupRestore(backupId: string): Promise<void> {
+export async function verifyBackupRestore(
+  backupId: string,
+  options?: { refreshVerified?: boolean },
+): Promise<void> {
   const db = getDb();
   const [backup] = await db
     .select()
@@ -752,7 +861,9 @@ export async function verifyBackupRestore(backupId: string): Promise<void> {
     if (!fs.isFile() || fs.size <= 0) {
       throw new Error("Backup file does not exist or is empty.");
     }
-    if (backup.restoreVerificationStatus === "restore_verified") {
+    const refreshVerified = options?.refreshVerified === true;
+    const alreadyVerified = backup.restoreVerificationStatus === "restore_verified";
+    if (alreadyVerified && !refreshVerified) {
       if (backup.artifactValidationStatus !== "artifact_valid") {
         await db
           .update(projectBackups)
@@ -773,13 +884,15 @@ export async function verifyBackupRestore(backupId: string): Promise<void> {
     // writes 1.15. PG 17 reads both; 16 cannot read 1.16 ("unsupported version (1.16)").
     const image = process.env.FLUX_BACKUP_VERIFY_POSTGRES_IMAGE?.trim() || "postgres:17-alpine";
 
-    await db
-      .update(projectBackups)
-      .set({
-        restoreVerificationStatus: "pending",
-        restoreVerificationError: null,
-      })
-      .where(eq(projectBackups.id, backup.id));
+    if (!alreadyVerified) {
+      await db
+        .update(projectBackups)
+        .set({
+          restoreVerificationStatus: "pending",
+          restoreVerificationError: null,
+        })
+        .where(eq(projectBackups.id, backup.id));
+    }
 
     let created = false;
     try {
@@ -900,22 +1013,21 @@ export async function verifyBackupRestore(backupId: string): Promise<void> {
       }
       await db
         .update(projectBackups)
-        .set({
-          restoreVerificationStatus: "restore_verified",
-          restoreVerificationAt: new Date(),
-          artifactValidationStatus: "artifact_valid",
-          artifactValidationAt: new Date(),
-          artifactValidationError: null,
-        })
+        .set(restoreVerifiedCatalogPatch())
         .where(eq(projectBackups.id, backup.id));
     } catch (err: unknown) {
-      await db
-        .update(projectBackups)
-        .set({
-          restoreVerificationStatus: "restore_failed",
-          restoreVerificationError: err instanceof Error ? err.message : String(err),
-        })
-        .where(eq(projectBackups.id, backup.id));
+      // A failed refresh keeps the previous restore_verified row. The caller
+      // stores the fresh dump beside it. Clearing the flag here would drop
+      // the only verified backup before that dump exists.
+      if (!alreadyVerified) {
+        await db
+          .update(projectBackups)
+          .set({
+            restoreVerificationStatus: "restore_failed",
+            restoreVerificationError: err instanceof Error ? err.message : String(err),
+          })
+          .where(eq(projectBackups.id, backup.id));
+      }
       throw err;
     } finally {
       if (created) {
@@ -1063,31 +1175,225 @@ export async function projectsDueForPlatformBackup(): Promise<
   return due;
 }
 
+export type PlatformBackupPipelineResult = {
+  outcome:
+    | "skipped-unchanged-reverified"
+    | "forced-fresh"
+    | "changed-stored"
+    | "stored-no-baseline";
+  backupId: string;
+};
+
+export type PlatformBackupPipelineDeps = {
+  dumpToTemp: (project: PlatformBackupProjectRow) => Promise<string>;
+  latestVerified: (
+    projectId: string,
+  ) => Promise<Pick<BackupRow, "id" | "createdAt" | "projectId"> | null>;
+  fingerprintNewDump: (path: string) => Promise<string | null>;
+  fingerprintStoredBackup: (
+    row: Pick<BackupRow, "id" | "projectId">,
+  ) => Promise<string | null>;
+  retentionDays: (project: PlatformBackupProjectRow) => number;
+  now: () => Date;
+  reverify: (backupId: string) => Promise<void>;
+  storeDump: (
+    project: PlatformBackupProjectRow,
+    sourcePath: string,
+  ) => Promise<Pick<BackupRow, "id" | "sizeBytes" | "offsiteStatus">>;
+  validate: (backupId: string) => Promise<void>;
+  verify: (backupId: string) => Promise<void>;
+  sweep: (project: PlatformBackupProjectRow) => Promise<number>;
+  discard: (path: string) => Promise<void>;
+  /** Release the create lock if this pipeline acquired one. */
+  release?: () => Promise<void>;
+  log: (message: string) => void;
+};
+
+function productionPlatformBackupPipelineDeps(
+  projectId: string,
+): PlatformBackupPipelineDeps {
+  const lockKey = `backup:create:${projectId}`;
+  let held = false;
+  const acquire = async () => {
+    if (held) return;
+    await acquireBackupLock({
+      lockKey,
+      operation: "create",
+      projectId,
+      ttlMs: CREATE_LOCK_TTL_MS,
+    });
+    held = true;
+  };
+  const release = async () => {
+    if (!held) return;
+    held = false;
+    await releaseBackupLock(lockKey);
+  };
+  return {
+    dumpToTemp: async (project) => {
+      await acquire();
+      try {
+        return await dumpProjectToTempFile(project);
+      } catch (err: unknown) {
+        await release();
+        throw err;
+      }
+    },
+    latestVerified: latestRestoreVerifiedBackup,
+    fingerprintNewDump: async (dumpPath) => {
+      try {
+        return await fingerprintCustomDumpFile(dumpPath);
+      } catch {
+        return null;
+      }
+    },
+    fingerprintStoredBackup: async (row) =>
+      fingerprintOfStoredDump(absoluteBackupArtifactPath(row)),
+    retentionDays: (project) => effectivePolicyForProjectRow(project).retentionDays,
+    now: () => new Date(),
+    reverify: async (backupId) => {
+      await release();
+      await verifyBackupRestore(backupId, { refreshVerified: true });
+    },
+    storeDump: async (project, sourcePath) => {
+      await acquire();
+      try {
+        return await createBackupForProject({
+          projectId: project.id,
+          slug: project.slug,
+          hash: project.hash,
+          mode: project.mode,
+          preparedDumpPath: sourcePath,
+          lockHeld: true,
+        });
+      } catch (err: unknown) {
+        await release();
+        throw err;
+      }
+    },
+    validate: runBackupArtifactValidation,
+    verify: async (backupId) => {
+      await release();
+      await verifyBackupRestore(backupId);
+    },
+    sweep: sweepProjectBackupRetention,
+    discard: async (dumpPath) => {
+      await unlink(dumpPath).catch(() => undefined);
+    },
+    release,
+    log: logBackupScheduler,
+  };
+}
+
 export async function runPlatformBackupPipeline(
   project: PlatformBackupProjectRow,
-): Promise<void> {
-  const label = `${project.slug}:${project.hash} (${project.mode})`;
-  logBackupScheduler(`pipeline start ${label}`);
-  const backup = await createBackupForProject({
-    projectId: project.id,
-    slug: project.slug,
-    hash: project.hash,
-    mode: project.mode,
-  });
-  logBackupScheduler(
-    `pipeline create complete ${label} backupId=${backup.id} sizeBytes=${String(backup.sizeBytes ?? 0)} offsite=${backup.offsiteStatus}`,
+  deps?: PlatformBackupPipelineDeps,
+): Promise<PlatformBackupPipelineResult> {
+  return executePlatformBackupPipeline(
+    project,
+    deps ?? productionPlatformBackupPipelineDeps(project.id),
   );
-  await runBackupArtifactValidation(backup.id);
-  logBackupScheduler(`pipeline artifact validated ${label} backupId=${backup.id}`);
-  await verifyBackupRestore(backup.id);
-  logBackupScheduler(`pipeline restore verified ${label} backupId=${backup.id}`);
-  const retentionDeleted = await sweepProjectBackupRetention(project);
+}
+
+async function executePlatformBackupPipeline(
+  project: PlatformBackupProjectRow,
+  deps: PlatformBackupPipelineDeps,
+): Promise<PlatformBackupPipelineResult> {
+  const label = `${project.slug}:${project.hash} (${project.mode})`;
+  deps.log(`pipeline start ${label}`);
+  const tempPath = await deps.dumpToTemp(project);
+  let consumed = false;
+  try {
+    const latest = await deps.latestVerified(project.id);
+    const decision = decideScheduledBackupDisposition({
+      latestBackupId: latest?.id ?? null,
+      latestCreatedAt: latest?.createdAt ?? null,
+      latestFingerprint: latest ? await deps.fingerprintStoredBackup(latest) : null,
+      newFingerprint: await deps.fingerprintNewDump(tempPath),
+      retentionDays: deps.retentionDays(project),
+      now: deps.now(),
+    });
+
+    if (decision.action === "reverify") {
+      try {
+        await deps.reverify(decision.backupId);
+        consumed = true;
+        await deps.discard(tempPath);
+        deps.log(
+          `skipped-unchanged-reverified ${label} backupId=${decision.backupId}`,
+        );
+        await logRetention(deps, project, label);
+        deps.log(`pipeline complete ${label} backupId=${decision.backupId}`);
+        return {
+          outcome: "skipped-unchanged-reverified",
+          backupId: decision.backupId,
+        };
+      } catch (err: unknown) {
+        const detail = err instanceof Error ? err.message : String(err);
+        deps.log(
+          `unchanged reverify failed; storing fresh dump ${label} backupId=${decision.backupId} error=${detail}`,
+        );
+      }
+    }
+
+    const backup = await deps.storeDump(project, tempPath);
+    consumed = true;
+    logStoredDump(deps, label, backup.id, decision);
+    deps.log(
+      `pipeline create complete ${label} backupId=${backup.id} sizeBytes=${String(backup.sizeBytes ?? 0)} offsite=${backup.offsiteStatus}`,
+    );
+    await deps.validate(backup.id);
+    deps.log(`pipeline artifact validated ${label} backupId=${backup.id}`);
+    await deps.verify(backup.id);
+    deps.log(`pipeline restore verified ${label} backupId=${backup.id}`);
+    await logRetention(deps, project, label);
+    deps.log(`pipeline complete ${label} backupId=${backup.id}`);
+    return {
+      outcome: storedOutcome(decision),
+      backupId: backup.id,
+    };
+  } finally {
+    if (!consumed) {
+      await deps.discard(tempPath);
+    }
+    await deps.release?.();
+  }
+}
+
+function storedOutcome(
+  decision: ScheduledBackupDisposition,
+): PlatformBackupPipelineResult["outcome"] {
+  if (decision.action === "reverify") return "changed-stored";
+  if (decision.reason === "forced-fresh") return "forced-fresh";
+  if (decision.reason === "no-baseline") return "stored-no-baseline";
+  return "changed-stored";
+}
+
+function logStoredDump(
+  deps: PlatformBackupPipelineDeps,
+  label: string,
+  backupId: string,
+  decision: ScheduledBackupDisposition,
+): void {
+  if (decision.action === "store" && decision.reason === "forced-fresh") {
+    deps.log(`forced-fresh ${label} backupId=${backupId}`);
+    return;
+  }
+  if (decision.action === "store" && decision.reason === "no-baseline") return;
+  deps.log(`changed-stored ${label} backupId=${backupId}`);
+}
+
+async function logRetention(
+  deps: PlatformBackupPipelineDeps,
+  project: PlatformBackupProjectRow,
+  label: string,
+): Promise<void> {
+  const retentionDeleted = await deps.sweep(project);
   if (retentionDeleted > 0) {
-    logBackupScheduler(
+    deps.log(
       `pipeline retention ${label} deleted ${String(retentionDeleted)} backup row(s) (local + offsite)`,
     );
   }
-  logBackupScheduler(`pipeline complete ${label} backupId=${backup.id}`);
 }
 
 /**
@@ -1103,6 +1409,11 @@ export async function purgeBackupArtifacts(
     await unlink(artifactPath);
   } catch {
     // missing local file is ok
+  }
+  try {
+    await unlink(fingerprintSidecarPath(artifactPath));
+  } catch {
+    // missing sidecar is ok
   }
 
   const offsiteKey = row.offsiteKey?.trim();

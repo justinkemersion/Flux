@@ -18,6 +18,32 @@ test("no backups", () => {
   assert.equal(c.allowsDestructiveWithoutOverride, false);
 });
 
+test("destructive gate stays restore-verified on the newest row and has no age limit", () => {
+  const restorable = classifyNewestBackup([
+    {
+      status: "complete",
+      artifactValidationStatus: "artifact_valid",
+      restoreVerificationStatus: "restore_verified",
+    },
+  ]);
+  assert.equal(restorable.tier, "restorable");
+  assert.equal(restorable.allowsDestructiveWithoutOverride, true);
+
+  const newerUnverified = classifyNewestBackup([
+    {
+      status: "complete",
+      artifactValidationStatus: "artifact_valid",
+      restoreVerificationStatus: "pending",
+    },
+    {
+      status: "complete",
+      artifactValidationStatus: "artifact_valid",
+      restoreVerificationStatus: "restore_verified",
+    },
+  ]);
+  assert.equal(newerUnverified.allowsDestructiveWithoutOverride, false);
+});
+
 test("restorable", () => {
   const rows: BackupTrustInput[] = [
     {

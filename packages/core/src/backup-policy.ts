@@ -203,6 +203,57 @@ export function backupFreshnessTierLabel(tier: BackupFreshnessTier): string {
   }
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export type ScheduledBackupStoreReason =
+  | "no-baseline"
+  | "unreadable"
+  | "changed"
+  | "forced-fresh";
+
+export type ScheduledBackupDisposition =
+  | { action: "store"; reason: ScheduledBackupStoreReason }
+  | { action: "reverify"; backupId: string };
+
+/**
+ * What the scheduler should do after dumping a due project.
+ *
+ * The 7-day due check is unchanged and happens before this. Here, equal
+ * content fingerprints re-verify the stored backup while its `createdAt` is
+ * inside the retention age (default 30 days). `createdAt` is the clock, so a
+ * weekly re-verify does not postpone the forced fresh backup. A missing
+ * fingerprint is treated as changed.
+ */
+export function decideScheduledBackupDisposition(input: {
+  latestBackupId: string | null;
+  latestCreatedAt: Date | null;
+  latestFingerprint: string | null;
+  newFingerprint: string | null;
+  retentionDays: number;
+  now?: Date;
+}): ScheduledBackupDisposition {
+  const createdAt = input.latestCreatedAt;
+  if (
+    !input.latestBackupId ||
+    !(createdAt instanceof Date) ||
+    Number.isNaN(createdAt.getTime())
+  ) {
+    return { action: "store", reason: "no-baseline" };
+  }
+  if (!input.newFingerprint || !input.latestFingerprint) {
+    return { action: "store", reason: "unreadable" };
+  }
+  if (input.newFingerprint !== input.latestFingerprint) {
+    return { action: "store", reason: "changed" };
+  }
+  const now = input.now ?? new Date();
+  const ageMs = now.getTime() - createdAt.getTime();
+  if (ageMs >= input.retentionDays * DAY_MS) {
+    return { action: "store", reason: "forced-fresh" };
+  }
+  return { action: "reverify", backupId: input.latestBackupId };
+}
+
 /** Select restore-verified catalog rows eligible for local retention deletion (newest first). */
 export function selectRestoreVerifiedBackupsForRetention(input: {
   rows: ReadonlyArray<{
@@ -234,6 +285,9 @@ export function selectRestoreVerifiedBackupsForRetention(input: {
   const toDelete: string[] = [];
   for (let i = 0; i < verified.length; i++) {
     const row = verified[i]!;
+    // Newest verified row is the recovery artifact. Re-verify refreshes its
+    // timestamp and must not push it into the delete set.
+    if (i === 0) continue;
     if (i < input.retentionCount) continue;
     if (row.restoreVerificationAt!.getTime() >= cutoffMs) continue;
     toDelete.push(row.id);
