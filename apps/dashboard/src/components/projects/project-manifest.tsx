@@ -241,7 +241,7 @@ export function ProjectManifest({ slug }: Props) {
                   emptyHint={
                     data.passwordSource === "unavailable"
                       ? data.mode === "v2_shared"
-                        ? "Not shown for pooled tenants (no per-tenant Postgres container). Use the API URL with gateway JWTs."
+                        ? "Not available for shared projects. Use the API URL."
                         : "Unavailable: start DB or set FLUX_PROJECT_PASSWORD_SECRET"
                       : "—"
                   }

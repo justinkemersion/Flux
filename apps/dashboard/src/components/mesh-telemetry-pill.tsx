@@ -62,7 +62,7 @@ export function MeshTelemetryPill({
       ? FLEET_MESH_INCOMPLETE_JWT_TITLE
       : level === "operational"
         ? FLEET_MESH_EDGE_REACHABLE_TITLE
-        : "PostgREST mesh (catalog + Docker; 2m default tick)";
+        : "Status from recent checks.";
 
   return (
     <span

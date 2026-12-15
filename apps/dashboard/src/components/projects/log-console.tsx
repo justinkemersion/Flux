@@ -104,7 +104,7 @@ function LogEventStream({
     });
     es.addEventListener("error", () => {
       if (es.readyState === EventSource.CLOSED) {
-        onSseError("log stream connection closed");
+        onSseError("Could not keep the log stream open.");
         onErrorState();
       }
     });
@@ -142,8 +142,7 @@ function LogEventStream({
   );
 }
 
-const V2_LOGS_EXPLAINER =
-  "Pooled v2_shared projects do not have dedicated Docker PostgREST or Postgres containers, so this console cannot stream per-tenant logs. On the host, inspect logs for flux-postgrest-pool, flux-node-gateway, or the shared cluster.";
+const V2_LOGS_EXPLAINER = "No logs available for shared projects.";
 
 function LogConsoleV2PooledInfo(): ReactNode {
   return (

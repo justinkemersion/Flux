@@ -223,19 +223,19 @@ export function KeysVault({ initialRows }: { initialRows: KeyVaultRow[] }) {
                 </div>
                 <div className="mt-2 grid gap-1 text-zinc-500 sm:grid-cols-2">
                   <div>
-                    <span className="text-zinc-600">id </span>
+                    <span className="text-zinc-600">ID </span>
                     <span className="break-all font-mono text-zinc-400">{k.id}</span>
                   </div>
                   <div>
-                    <span className="text-zinc-600">prefix </span>
+                    <span className="text-zinc-600">Prefix </span>
                     <span className="font-mono text-zinc-400">{k.keyPrefix}_…</span>
                   </div>
                   <div>
-                    <span className="text-zinc-600">created </span>
+                    <span className="text-zinc-600">Created </span>
                     <span>{fmt(k.createdAt)}</span>
                   </div>
                   <div>
-                    <span className="text-zinc-600">last_used </span>
+                    <span className="text-zinc-600">Last used </span>
                     <span>{fmt(k.lastUsedAt)}</span>
                   </div>
                 </div>
