@@ -7,6 +7,7 @@ import {
   parsePlatformBackupPolicy,
   resolveEffectiveBackupPolicy,
   resolvePlatformBackupSchedulerBatchSize,
+  decideScheduledBackupDisposition,
   selectFailedBackupsWithNewerRestoreVerified,
   selectRestoreVerifiedBackupsForRetention,
 } from "./backup-policy.ts";
@@ -102,6 +103,80 @@ test("scheduler exclusions", () => {
   );
 });
 
+test("decideScheduledBackupDisposition re-verifies unchanged dumps inside the retention age", () => {
+  const now = new Date("2026-12-15T00:00:00.000Z");
+  const day = 24 * 60 * 60 * 1000;
+  const fingerprint = "a".repeat(64);
+  const recent = decideScheduledBackupDisposition({
+    latestBackupId: "backup-1",
+    latestCreatedAt: new Date(now.getTime() - 10 * day),
+    latestFingerprint: fingerprint,
+    newFingerprint: fingerprint,
+    retentionDays: 30,
+    now,
+  });
+  assert.deepEqual(recent, { action: "reverify", backupId: "backup-1" });
+
+  const justInside = decideScheduledBackupDisposition({
+    latestBackupId: "backup-1",
+    latestCreatedAt: new Date(now.getTime() - 30 * day + 1),
+    latestFingerprint: fingerprint,
+    newFingerprint: fingerprint,
+    retentionDays: 30,
+    now,
+  });
+  assert.equal(justInside.action, "reverify");
+});
+
+test("decideScheduledBackupDisposition forces a fresh backup at the retention age", () => {
+  const now = new Date("2026-12-15T00:00:00.000Z");
+  const day = 24 * 60 * 60 * 1000;
+  const fingerprint = "b".repeat(64);
+  const decision = decideScheduledBackupDisposition({
+    latestBackupId: "backup-1",
+    latestCreatedAt: new Date(now.getTime() - 30 * day),
+    latestFingerprint: fingerprint,
+    newFingerprint: fingerprint,
+    retentionDays: 30,
+    now,
+  });
+  assert.deepEqual(decision, { action: "store", reason: "forced-fresh" });
+});
+
+test("decideScheduledBackupDisposition stores when content or fingerprint is missing", () => {
+  const now = new Date("2026-12-15T00:00:00.000Z");
+  const createdAt = new Date("2026-12-01T00:00:00.000Z");
+  const changed = decideScheduledBackupDisposition({
+    latestBackupId: "backup-1",
+    latestCreatedAt: createdAt,
+    latestFingerprint: "a".repeat(64),
+    newFingerprint: "b".repeat(64),
+    retentionDays: 30,
+    now,
+  });
+  assert.deepEqual(changed, { action: "store", reason: "changed" });
+
+  const missing = decideScheduledBackupDisposition({
+    latestBackupId: "backup-1",
+    latestCreatedAt: createdAt,
+    latestFingerprint: null,
+    newFingerprint: "b".repeat(64),
+    retentionDays: 30,
+    now,
+  });
+  assert.deepEqual(missing, { action: "store", reason: "unreadable" });
+
+  const none = decideScheduledBackupDisposition({
+    latestBackupId: null,
+    latestCreatedAt: null,
+    latestFingerprint: null,
+    newFingerprint: "b".repeat(64),
+    retentionDays: 30,
+    now,
+  });
+  assert.deepEqual(none, { action: "store", reason: "no-baseline" });
+});
+
 test("selectRestoreVerifiedBackupsForRetention keeps verified count", () => {
   const now = new Date("2026-06-20T00:00:00.000Z");
   const mk = (id: string, daysAgo: number) => ({
@@ -117,6 +192,48 @@ test("selectRestoreVerifiedBackupsForRetention keeps verified count", () => {
     now,
   });
   assert.deepEqual(ids, ["e"]);
+});
+
+test("retention never deletes the newest verified backup, including one just re-verified", () => {
+  const now = new Date("2026-12-15T00:00:00.000Z");
+  const ids = selectRestoreVerifiedBackupsForRetention({
+    rows: [
+      {
+        id: "reverified",
+        status: "complete",
+        restoreVerificationStatus: "restore_verified",
+        restoreVerificationAt: now,
+      },
+      {
+        id: "older-verified",
+        status: "complete",
+        restoreVerificationStatus: "restore_verified",
+        restoreVerificationAt: new Date("2026-10-01T00:00:00.000Z"),
+      },
+    ],
+    retentionCount: 1,
+    retentionDays: 30,
+    now,
+  });
+  assert.deepEqual(ids, ["older-verified"]);
+});
+
+test("retention keeps the only verified backup even when the keep count is zero", () => {
+  const now = new Date("2026-12-15T00:00:00.000Z");
+  const ids = selectRestoreVerifiedBackupsForRetention({
+    rows: [
+      {
+        id: "only",
+        status: "complete",
+        restoreVerificationStatus: "restore_verified",
+        restoreVerificationAt: new Date("2026-01-01T00:00:00.000Z"),
+      },
+    ],
+    retentionCount: 0,
+    retentionDays: 30,
+    now,
+  });
+  assert.deepEqual(ids, []);
 });
 
 test("complete but unverified rows do not count toward retention floor", () => {
