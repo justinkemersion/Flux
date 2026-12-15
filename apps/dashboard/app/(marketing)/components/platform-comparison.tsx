@@ -5,7 +5,7 @@ const rows: ReadonlyArray<readonly [string, string]> = [
   ["Hosted product with many managed services", "Owner-operated infrastructure"],
   ["Broad feature surface", "Smaller, opinionated standards"],
   ["Project-centric", "Portfolio/ecosystem-centric"],
-  ["Docs and dashboard-first", "Working app demos first"],
+  ["Docs and dashboard-first", "Apps first"],
   ["Built for many teams and startups", "Built for durable small apps"],
 ];
 
@@ -16,15 +16,14 @@ export function PlatformComparison() {
       aria-labelledby="orientation-heading"
       className="scroll-mt-24 text-left"
     >
-      <p className={sectionLabelClass}>Orientation</p>
+      <p className={sectionLabelClass}>Why Flux</p>
       <h2 id="orientation-heading" className={sectionTitleClass}>
         A familiar shape, owned directly.
       </h2>
       <p className="mt-4 max-w-2xl text-sm leading-relaxed text-zinc-400">
-        Flux uses a familiar modern backend shape: Postgres, migrations, JWT-aware APIs, auth,
-        deployment standards, and per-app environments. If Supabase is the polished
-        general-purpose Postgres platform, Flux is the smaller owner-operated version built to
-        launch and maintain a house of specific apps.
+        Postgres, migrations, JWT-aware APIs, auth, deploy standards, and one environment per
+        app. Supabase is the polished general-purpose Postgres platform. Flux is the smaller,
+        owner-operated version for launching and keeping a house of specific apps.
       </p>
       <div className="mt-8 rounded-md border border-zinc-800">
         <div className="hidden grid-cols-2 gap-4 border-b border-zinc-800/80 px-5 py-3 sm:grid">
