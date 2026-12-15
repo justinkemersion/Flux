@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { cardClass, sectionLabelClass, sectionTitleClass } from "./landing-ui";
 
 const features = [
@@ -18,12 +19,8 @@ const features = [
     body: "PostgREST-style APIs without hand-written CRUD servers.",
   },
   {
-    title: "Demo-safe accounts",
-    body: "Expose real interfaces with seeded data and locked-down permissions.",
-  },
-  {
-    title: "Dedicated or shared",
-    body: "Start pooled, move dedicated when the app needs its own house.",
+    title: "Room to grow",
+    body: "Start small and move to your own database later.",
   },
 ] as const;
 
@@ -50,6 +47,14 @@ export function SharedFoundationSection() {
           </li>
         ))}
       </ul>
+      <p className="mt-6">
+        <Link
+          href="/why-flux"
+          className="text-sm font-medium text-zinc-300 underline-offset-4 transition-colors hover:text-white hover:underline"
+        >
+          Why Flux? →
+        </Link>
+      </p>
     </section>
   );
 }
