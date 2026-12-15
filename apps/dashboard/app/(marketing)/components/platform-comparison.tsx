@@ -1,7 +1,7 @@
 import { sectionLabelClass, sectionTitleClass } from "./landing-ui";
 
 const rows: ReadonlyArray<readonly [string, string]> = [
-  ["General-purpose backend platform", "App foundry for Vessel/Flux apps"],
+  ["General-purpose backend platform", "Built for small apps"],
   ["Hosted product with many managed services", "Owner-operated infrastructure"],
   ["Broad feature surface", "Smaller, opinionated standards"],
   ["Project-centric", "Portfolio/ecosystem-centric"],
