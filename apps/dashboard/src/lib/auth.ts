@@ -11,6 +11,7 @@ import {
   users,
   verificationTokens,
 } from "../db/schema";
+import { isDemoEnabled } from "./demo-auth";
 
 /**
  * @auth/core merges provider credentials from AUTH_{PROVIDER}_* first.
@@ -48,22 +49,21 @@ declare module "next-auth" {
   }
 }
 
-function coreAuthConfig(): Omit<NextAuthConfig, "adapter"> {
+export function coreAuthConfig(): Omit<NextAuthConfig, "adapter"> {
   const secret =
     process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET;
 
-  return {
-    trustHost: true,
-    // Verbose logs can include provider secrets; opt in with AUTH_DEBUG=1 only when needed.
-    debug: process.env.AUTH_DEBUG === "1",
-    secret,
-    session: { strategy: "jwt" },
-    providers: [
-      GitHub({
-        clientId: process.env.AUTH_GITHUB_ID ?? process.env.GITHUB_ID,
-        clientSecret:
-          process.env.AUTH_GITHUB_SECRET ?? process.env.GITHUB_SECRET,
-      }),
+  // Auth.js renders a sign-in control for every registered provider. Register
+  // flux-demo only when the same helper that gates /demo says the demo is on.
+  const providers: NextAuthConfig["providers"] = [
+    GitHub({
+      clientId: process.env.AUTH_GITHUB_ID ?? process.env.GITHUB_ID,
+      clientSecret:
+        process.env.AUTH_GITHUB_SECRET ?? process.env.GITHUB_SECRET,
+    }),
+  ];
+  if (isDemoEnabled()) {
+    providers.push(
       Credentials({
         id: "flux-demo",
         name: "Flux Demo",
@@ -71,7 +71,7 @@ function coreAuthConfig(): Omit<NextAuthConfig, "adapter"> {
           key: { type: "password" },
         },
         async authorize(credentials) {
-          const { isDemoEnabled, demoUserId } = await import("./demo-auth");
+          const { demoUserId } = await import("./demo-auth");
           if (!isDemoEnabled()) return null;
           const expected = process.env.FLUX_DEMO_INTERNAL_KEY?.trim();
           if (!expected || credentials?.key !== expected) return null;
@@ -96,7 +96,16 @@ function coreAuthConfig(): Omit<NextAuthConfig, "adapter"> {
           };
         },
       }),
-    ],
+    );
+  }
+
+  return {
+    trustHost: true,
+    // Verbose logs can include provider secrets; opt in with AUTH_DEBUG=1 only when needed.
+    debug: process.env.AUTH_DEBUG === "1",
+    secret,
+    session: { strategy: "jwt" },
+    providers,
     callbacks: {
       authorized({ auth, request }) {
         const p = request.nextUrl.pathname;

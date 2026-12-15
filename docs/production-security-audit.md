@@ -48,7 +48,8 @@ Customer tenant **Postgres** is on a per-project **internal** bridge (`flux-<has
 
 ### Demo mode (Pass 6)
 
-- When `FLUX_DEMO_ENABLED=1`, demo JWT sessions (`isDemo`) may read the dashboard but mutating `/api/*` routes return **403**.
+- The `flux-demo` Auth.js credentials provider is registered only when `isDemoEnabled()` is true (`FLUX_DEMO_ENABLED=1` and non-empty `FLUX_DEMO_USER_ID` and `FLUX_DEMO_INTERNAL_KEY`). The default sign-in page does not offer "Sign in with Flux Demo" otherwise. `GET /api/demo/enter` still redirects to `/?demo=unavailable` when the demo is off, and the provider's `authorize` callback still returns null unless the demo is enabled.
+- When the demo is enabled, demo JWT sessions (`isDemo`) may read the dashboard but mutating `/api/*` routes return **403**.
 
 ## Related code
 
