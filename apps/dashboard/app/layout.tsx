@@ -17,9 +17,8 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://flux.vsl-base.com"),
-  title: "Flux: The Backbone of Your Platform",
-  description:
-    "Flux: The Backbone of Your Platform. Enterprise-grade database infrastructure for developers who ship.",
+  title: "Flux",
+  description: "PostgreSQL, ready to use. A clean API over your database.",
 };
 
 export default async function RootLayout({
