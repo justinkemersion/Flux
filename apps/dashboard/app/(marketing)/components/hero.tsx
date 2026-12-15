@@ -1,5 +1,4 @@
-import { FLUX_DEMO_HREF } from "../data/landing-links";
-import { primaryCtaClass, secondaryCtaClass } from "./landing-ui";
+import { primaryCtaClass } from "./landing-ui";
 
 export function Hero() {
   return (
@@ -21,9 +20,6 @@ export function Hero() {
       <div className="mt-10 flex flex-col items-center gap-3 sm:flex-row sm:gap-4">
         <a href="#apps" className={primaryCtaClass}>
           Explore the Apps
-        </a>
-        <a href={FLUX_DEMO_HREF} className={secondaryCtaClass}>
-          Try Flux Demo
         </a>
       </div>
     </section>
