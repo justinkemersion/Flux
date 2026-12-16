@@ -46,7 +46,7 @@ export const DOCS_NAV: DocsNavSection[] = [
     items: [
       { title: "Shared projects", slug: ["architecture", "flux-v2"] },
       {
-        title: "Architecture",
+        title: "How Flux works",
         slug: ["architecture", "flux-v2-architecture"],
       },
       { title: "Gateway", slug: ["architecture", "gateway"] },
