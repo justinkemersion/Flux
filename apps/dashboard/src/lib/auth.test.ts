@@ -76,7 +76,7 @@ test("auth providers omit flux-demo unless the demo is enabled", async () => {
     const enabled = coreAuthConfig();
     assert.deepEqual(enabled.providers.map(registeredProvider), [
       { id: "github", name: "GitHub", type: "oauth" },
-      { id: "flux-demo", name: "Flux Demo", type: "credentials" },
+      { id: "flux-demo", name: "Demo", type: "credentials" },
     ]);
 
     const githubWhenDisabled = disabled.providers[0];

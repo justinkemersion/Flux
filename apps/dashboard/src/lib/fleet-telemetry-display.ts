@@ -86,11 +86,11 @@ export function deriveTelemetryDisplay(
 
 /** Tooltip when v2 catalog row is incomplete (missing jwt_secret). */
 export const FLEET_MESH_INCOMPLETE_JWT_TITLE =
-  "Project jwt_secret is missing — run Repair in the dashboard to allocate credentials and reprovision the tenant.";
+  "This project is missing its API secret. Use Repair to restore it.";
 
 /** Tooltip when mesh telemetry is operational (v2 deep probe with catalog jwt_secret). */
 export const FLEET_MESH_EDGE_REACHABLE_TITLE =
-  "Gateway accepted a short-lived fleet probe JWT and reached PostgREST. Does not verify your app grants or RLS policies.";
+  "The API is reachable. This does not check your app's access rules.";
 
 /** Secondary mesh label shown next to stack status when edge is reachable. */
 export function fleetTelemetryMeshSubLabel(level: FleetTelemetryLevel): string {
