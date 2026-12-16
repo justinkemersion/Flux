@@ -37,20 +37,20 @@ export const DOCS_NAV: DocsNavSection[] = [
       { title: "Backups", slug: ["concepts", "backups"] },
       { title: "JWT authentication", slug: ["concepts", "jwt-auth"] },
       { title: "Row-level security", slug: ["concepts", "rls"] },
-      { title: "Pooled vs dedicated", slug: ["concepts", "pooled-vs-dedicated"] },
+      { title: "Shared vs dedicated", slug: ["concepts", "pooled-vs-dedicated"] },
       { title: "Service URLs", slug: ["concepts", "service-urls"] },
     ],
   },
   {
     label: "Architecture",
     items: [
-      { title: "Flux v2 shared", slug: ["architecture", "flux-v2"] },
+      { title: "Shared projects", slug: ["architecture", "flux-v2"] },
       {
-        title: "Flux v2 architecture",
+        title: "Architecture",
         slug: ["architecture", "flux-v2-architecture"],
       },
       { title: "Gateway", slug: ["architecture", "gateway"] },
-      { title: "Bridge JWTs", slug: ["architecture", "bridge-jwts"] },
+      { title: "Signed API access", slug: ["architecture", "bridge-jwts"] },
       { title: "Tenant isolation", slug: ["architecture", "tenant-isolation"] },
       { title: "Request flow", slug: ["architecture", "request-flow"] },
     ],
@@ -76,11 +76,11 @@ export const DOCS_NAV: DocsNavSection[] = [
       { title: "Backups", slug: ["guides", "backups"] },
       { title: "Private database access", slug: ["guides", "database-access"] },
       {
-        title: "V1 dedicated quick SQL",
+        title: "Dedicated SQL",
         slug: ["guides", "v1-dedicated-sql-workflows"],
       },
       {
-        title: "Pooled → dedicated migrate",
+        title: "Move to dedicated",
         slug: ["guides", "v2-to-v1-migrate"],
       },
       { title: "Production hardening", slug: ["guides", "production-hardening"] },
@@ -101,7 +101,7 @@ export const DOCS_NAV: DocsNavSection[] = [
       { title: "Environment variables", slug: ["reference", "env-vars"] },
       { title: "Configuration", slug: ["reference", "config"] },
       { title: "Troubleshooting", slug: ["reference", "troubleshooting"] },
-      { title: "Flux MCP v0", slug: ["release-notes", "mcp-v0"] },
+      { title: "MCP", slug: ["release-notes", "mcp-v0"] },
     ],
   },
 ];

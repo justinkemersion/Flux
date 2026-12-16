@@ -12,17 +12,20 @@ test("resolveEngineMode defaults missing to v1_dedicated", () => {
   assert.equal(resolveEngineMode(null), "v1_dedicated");
 });
 
-test("engineModeShortLabel uses Pooled and Dedicated", () => {
-  assert.equal(engineModeShortLabel("v2_shared"), "Pooled");
+test("engineModeShortLabel uses Shared and Dedicated", () => {
+  assert.equal(engineModeShortLabel("v2_shared"), "Shared");
   assert.equal(engineModeShortLabel("v1_dedicated"), "Dedicated");
   assert.equal(engineModeShortLabel(undefined), "Dedicated");
 });
 
-test("engineModeTooltip mentions internal engine names", () => {
-  assert.match(engineModeTooltip("v2_shared"), /v2 shared/i);
-  assert.match(engineModeTooltip("v1_dedicated"), /v1 dedicated/i);
+test("engineModeTooltip uses plain language", () => {
+  assert.equal(engineModeTooltip("v2_shared"), "Shared Postgres for this project.");
+  assert.equal(
+    engineModeTooltip("v1_dedicated"),
+    "Dedicated Postgres and API for this project.",
+  );
 });
 
 test("engineModeAriaLabel prefixes Deployment", () => {
-  assert.equal(engineModeAriaLabel("v2_shared"), "Deployment: Pooled");
+  assert.equal(engineModeAriaLabel("v2_shared"), "Deployment: Shared");
 });

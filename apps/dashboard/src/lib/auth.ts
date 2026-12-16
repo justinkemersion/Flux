@@ -66,7 +66,7 @@ export function coreAuthConfig(): Omit<NextAuthConfig, "adapter"> {
     providers.push(
       Credentials({
         id: "flux-demo",
-        name: "Flux Demo",
+        name: "Demo",
         credentials: {
           key: { type: "password" },
         },

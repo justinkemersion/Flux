@@ -69,7 +69,7 @@ NEXT_PUBLIC_FLUX_URL=${apiUrl}
 # Server-only URL for routes/actions
 FLUX_URL=${apiUrl}
 
-# Shared JWT secret used to verify tokens at Flux gateway
+# Secret your app uses to sign API tokens
 # Use your Auth.js / Clerk signing secret, generated once
 # Example: openssl rand -base64 48
 FLUX_GATEWAY_JWT_SECRET=`;
