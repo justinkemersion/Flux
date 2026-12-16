@@ -81,7 +81,7 @@ export default function ProjectMeshReadoutPage(): React.ReactElement {
           className="mt-4 inline-flex h-9 items-center gap-2 rounded-md border border-zinc-300 bg-white px-3 text-sm font-medium text-zinc-800 transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden />
-          Back to fleet
+          Back to projects
         </Link>
       </div>
     );
@@ -107,7 +107,7 @@ export default function ProjectMeshReadoutPage(): React.ReactElement {
           className="mt-4 inline-flex h-9 items-center gap-2 rounded-md border border-zinc-300 bg-white px-3 text-sm font-medium text-zinc-800 transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden />
-          Back to fleet
+          Back to projects
         </Link>
       </div>
     );

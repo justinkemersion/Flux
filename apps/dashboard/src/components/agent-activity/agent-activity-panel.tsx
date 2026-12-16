@@ -115,7 +115,7 @@ export function AgentActivityPanel() {
   if (sessionStatus === "unauthenticated") {
     return (
       <div className="mx-auto max-w-3xl px-4 py-16 text-center text-sm text-zinc-500">
-        Sign in to view agent activity.
+        Sign in to view activity.
       </div>
     );
   }
@@ -123,10 +123,9 @@ export function AgentActivityPanel() {
   return (
     <>
       <header className="mb-6">
-        <h1 className="text-lg font-semibold text-zinc-100">Agent Activity</h1>
+        <h1 className="text-lg font-semibold text-zinc-100">Activity</h1>
         <p className="mt-1 max-w-2xl text-sm text-zinc-500">
-          Read-only view of recent MCP agent intents. Sanitized summaries only — no raw SQL,
-          paths, or credentials. Approval controls are not available here.
+          Recent actions from coding agents. Summaries only.
         </p>
       </header>
 
@@ -203,14 +202,14 @@ export function AgentActivityPanel() {
         {loading ? (
           <div className="flex items-center justify-center gap-2 py-20 text-sm text-zinc-500">
             <Loader2 className="h-5 w-5 animate-spin" aria-hidden />
-            Loading intents…
+            Loading…
           </div>
         ) : error ? (
           <div
             className="rounded-lg border border-red-900/50 bg-red-950/20 px-4 py-6 text-sm text-red-200"
             role="alert"
           >
-            <p className="font-medium">Could not load agent activity</p>
+            <p className="font-medium">Could not load activity.</p>
             <p className="mt-1 text-red-300/90">{error}</p>
             <button
               type="button"
@@ -222,11 +221,7 @@ export function AgentActivityPanel() {
           </div>
         ) : intents.length === 0 ? (
           <div className="rounded-lg border border-zinc-800/80 bg-zinc-900/20 px-4 py-16 text-center text-sm text-zinc-500">
-            <p className="font-medium text-zinc-400">No MCP intents yet</p>
-            <p className="mt-2 max-w-md mx-auto">
-              When agents run Flux MCP tools against your projects, sanitized intent records
-              appear here. Try adjusting filters if you expected rows.
-            </p>
+            <p className="font-medium text-zinc-400">No activity yet.</p>
           </div>
         ) : (
           <>

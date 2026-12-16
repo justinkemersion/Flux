@@ -28,12 +28,10 @@ function settingsTrailSegment(pathname: string): { href?: string; label: string 
 
 function breadcrumbTrail(
   pathname: string,
-  userSegment: string,
-): { href?: string; label: string; title?: string }[] {
-  const trail: { href?: string; label: string; title?: string }[] = [
+): { href?: string; label: string }[] {
+  const trail: { href?: string; label: string }[] = [
     { href: "/", label: "Flux" },
     { href: "/projects", label: "Projects" },
-    { label: userSegment, title: userSegment },
   ];
 
   if (pathname.startsWith("/settings")) {
@@ -42,7 +40,7 @@ function breadcrumbTrail(
   }
 
   if (pathname === "/agent-activity") {
-    trail.push({ label: "Agent Activity" });
+    trail.push({ label: "Activity" });
     return trail;
   }
 
@@ -54,9 +52,9 @@ function breadcrumbTrail(
   return trail;
 }
 
-export function DashboardFleetBar({ userSegment }: { userSegment: string }) {
+export function DashboardFleetBar() {
   const pathname = usePathname() ?? "/projects";
-  const trail = breadcrumbTrail(pathname, userSegment);
+  const trail = breadcrumbTrail(pathname);
 
   return (
     <header className="sticky top-0 z-50 border-b border-zinc-800/80 bg-zinc-950/70 backdrop-blur-md">
@@ -80,16 +78,7 @@ export function DashboardFleetBar({ userSegment }: { userSegment: string }) {
                   {segment.label}
                 </Link>
               ) : (
-                <span
-                  className={`min-w-0 truncate ${
-                    idx === trail.length - 1
-                      ? "text-zinc-200"
-                      : segment.title
-                        ? "text-zinc-500"
-                        : "text-zinc-200"
-                  }`}
-                  title={segment.title}
-                >
+                <span className="min-w-0 truncate text-zinc-200">
                   {segment.label}
                 </span>
               )}
@@ -108,7 +97,7 @@ export function DashboardFleetBar({ userSegment }: { userSegment: string }) {
             href="/agent-activity"
             className={`rounded-md px-2 py-1 text-xs text-zinc-500 transition-colors hover:text-zinc-300 ${focus}`}
           >
-            Agent Activity
+            Activity
           </Link>
           <Link
             href="/settings"

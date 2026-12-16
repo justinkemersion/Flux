@@ -521,7 +521,7 @@ Smoke: `./bin/mcp-smoke.sh` (offline); `./bin/mcp-smoke.sh --hosted` with `FLUX_
 | **DB access** | Private Database Access panel — CLI copy, temp cred guidance |
 | **Backups** | Create, verify, trust labels, destructive-action UI gates |
 | **Understanding** | Doctor, activity timeline, `FLUX.md` brief panel, AI summarize draft |
-| **MCP** | Settings → MCP tokens; Agent Activity (`/agent-activity`) |
+| **MCP** | Settings → MCP tokens; Activity (`/agent-activity`) |
 | **Docs** | Renders [`docs/pages/`](docs/pages/) at `/docs/*` |
 | **Billing** | Stripe checkout hooks (application layer; tenant data stays in tenant DBs) |
 | **CLI API** | Bearer `/api/cli/v1/*` for `flux login` clients and MCP |

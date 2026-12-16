@@ -480,7 +480,7 @@ const data = await res.json();`,
             }}
             className="inline-flex items-center justify-center gap-2 rounded-md border border-zinc-600 bg-zinc-100 px-4 py-2 text-sm font-medium text-zinc-950 transition-colors hover:bg-white"
           >
-            View Pooled Stack Guide
+            View shared project guide
             <ExternalLink className="h-4 w-4" aria-hidden />
           </Link>
         </div>

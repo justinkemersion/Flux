@@ -456,33 +456,33 @@ export function McpTokensVault({ initialTokens, projects }: Props) {
                 </div>
                 <div className="mt-2 grid gap-1 text-zinc-500 sm:grid-cols-2">
                   <div>
-                    <span className="text-zinc-600">preview </span>
+                    <span className="text-zinc-600">Preview </span>
                     <span className="font-mono text-zinc-400">{token.keyPreview}</span>
                   </div>
                   <div>
-                    <span className="text-zinc-600">projects </span>
+                    <span className="text-zinc-600">Projects </span>
                     <span>{token.projectLabel}</span>
                   </div>
                   <div className="sm:col-span-2">
-                    <span className="text-zinc-600">capabilities </span>
+                    <span className="text-zinc-600">Capabilities </span>
                     <span className="font-mono text-xs text-zinc-400">
                       {token.capabilities.join(", ")}
                     </span>
                   </div>
                   <div>
-                    <span className="text-zinc-600">expires </span>
+                    <span className="text-zinc-600">Expires </span>
                     <span>{formatMcpTokenTimestamp(token.expiresAt)}</span>
                   </div>
                   <div>
-                    <span className="text-zinc-600">revoked </span>
+                    <span className="text-zinc-600">Revoked </span>
                     <span>{formatMcpTokenTimestamp(token.revokedAt)}</span>
                   </div>
                   <div>
-                    <span className="text-zinc-600">last_used </span>
+                    <span className="text-zinc-600">Last used </span>
                     <span>{formatMcpTokenTimestamp(token.lastUsedAt)}</span>
                   </div>
                   <div>
-                    <span className="text-zinc-600">created </span>
+                    <span className="text-zinc-600">Created </span>
                     <span>{formatMcpTokenTimestamp(token.createdAt)}</span>
                   </div>
                 </div>

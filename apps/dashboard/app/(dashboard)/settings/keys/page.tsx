@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 import { auth } from "@/src/lib/auth";
 import { apiKeys } from "@/src/db/schema";
 import { getDb, initSystemDb } from "@/src/lib/db";
-import { FleetHealthGrid } from "@/src/components/fleet/fleet-health-grid";
 import { KeysVault, type KeyVaultRow } from "./keys-vault";
 
 export const runtime = "nodejs";
@@ -40,20 +39,5 @@ export default async function SettingsKeysPage() {
     revokedAt: r.revokedAt?.toISOString() ?? null,
   }));
 
-  return (
-    <>
-      <KeysVault initialRows={initialRows} />
-      <section className="mt-10 border-t border-zinc-800/80 pt-8" aria-labelledby="infra-heading">
-        <h2 id="infra-heading" className="text-sm font-semibold text-zinc-200">
-          Infrastructure
-        </h2>
-        <p className="mt-1 text-sm text-zinc-500">
-          Host and fleet health metrics for debugging and operational visibility.
-        </p>
-        <div className="mt-4">
-          <FleetHealthGrid />
-        </div>
-      </section>
-    </>
-  );
+  return <KeysVault initialRows={initialRows} />;
 }

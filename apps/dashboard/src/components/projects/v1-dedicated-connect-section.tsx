@@ -163,9 +163,8 @@ export function V1DedicatedConnectSection({ project: p }: Props) {
 
       {!credentialsLoaded && !canRevealCredentials ? (
         <p className="mt-4 text-sm text-zinc-600 dark:text-zinc-400">
-          Secrets stay hidden until the stack is in a loadable state (running,
-          stopped, or partial). Use Repair from the fleet view if Docker is out of
-          sync.
+          Secrets stay hidden until the project can load them. Use Repair from
+          the projects list if the stack is out of sync.
         </p>
       ) : null}
     </section>
