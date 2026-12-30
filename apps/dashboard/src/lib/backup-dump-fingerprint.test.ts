@@ -252,6 +252,59 @@ test("shared-cluster dump ids and offsets do not change the fingerprint", () => 
   }
 });
 
+test("catalog OIDs do not change the fingerprint", () => {
+  for (const minor of [16, 15] as const) {
+    const { before } = sharedPair(minor);
+    const oidShifted = buildArchive({
+      minor,
+      timestamps: evening,
+      entries: [
+        entry({
+          dumpId: 4,
+          desc: "SCHEMA",
+          tag: "t_zzz_api",
+          tableoid: "2615",
+          oid: "26387",
+          defn: "CREATE SCHEMA t_zzz_api;",
+          namespace: null,
+          relkind: 0,
+          deps: ["70"],
+          offset: 0,
+        }),
+        entry({
+          dumpId: 10,
+          desc: "TABLE",
+          tag: "users",
+          oid: "26388",
+          defn: "CREATE TABLE t_zzz_api.users (\n    id integer\n);",
+          deps: ["4", "70"],
+          offset: 80,
+        }),
+        entry({
+          dumpId: 999,
+          hadDumper: 1,
+          desc: "TABLE DATA",
+          tag: "users",
+          tableoid: "0",
+          oid: "26388",
+          defn: "",
+          copyStmt: "COPY t_zzz_api.users (id) FROM stdin;",
+          deps: ["10", "4"],
+          offsetFlag: 2,
+          offset: 400,
+        }),
+      ],
+      blocks: dataBlock(999, copyData),
+    });
+    assert.equal(before.equals(oidShifted), false);
+    assert.equal(
+      fingerprintCustomDumpBytes(before),
+      fingerprintCustomDumpBytes(oidShifted),
+      `archive 1.${String(minor)}`,
+    );
+  }
+});
+
 test("a real schema or data change still changes the fingerprint", () => {
   const { before } = sharedPair(16);
   const same = fingerprintCustomDumpBytes(before);
@@ -376,6 +429,47 @@ test("a real schema or data change still changes the fingerprint", () => {
     blocks: dataBlock(999, copyData),
   });
   assert.notEqual(fingerprintCustomDumpBytes(relkindChanged), same);
+
+  const ownerChanged = buildArchive({
+    minor: 16,
+    timestamps: morning,
+    entries: [
+      entry({
+        dumpId: 4,
+        desc: "SCHEMA",
+        tag: "t_zzz_api",
+        tableoid: "2615",
+        oid: "16387",
+        defn: "CREATE SCHEMA t_zzz_api;",
+        namespace: null,
+        relkind: 0,
+        deps: ["70"],
+      }),
+      entry({
+        dumpId: 10,
+        desc: "TABLE",
+        tag: "users",
+        oid: "16388",
+        defn: "CREATE TABLE t_zzz_api.users (\n    id integer\n);",
+        owner: "t_zzz_ddl",
+        deps: ["4", "70"],
+      }),
+      entry({
+        dumpId: 999,
+        hadDumper: 1,
+        desc: "TABLE DATA",
+        tag: "users",
+        tableoid: "0",
+        oid: "16388",
+        copyStmt: "COPY t_zzz_api.users (id) FROM stdin;",
+        deps: ["10", "4"],
+        offsetFlag: 2,
+        offset: 400,
+      }),
+    ],
+    blocks: dataBlock(999, copyData),
+  });
+  assert.notEqual(fingerprintCustomDumpBytes(ownerChanged), same);
 });
 
 test("external dependency ids are ignored and a new external dependency counts", () => {
@@ -424,7 +518,7 @@ test("external dependency ids are ignored and a new external dependency counts",
   );
 });
 
-test("large-object bytes are fingerprinted without their dump id", () => {
+test("large-object bytes are fingerprinted without their dump id or object OID", () => {
   const lo = Buffer.from("blob-bytes");
   const first = buildArchive({
     minor: 16,
@@ -462,7 +556,7 @@ test("large-object bytes are fingerprinted without their dump id", () => {
         offset: 99,
       }),
     ],
-    blocks: blobBlock(24, 16390, [lo]),
+    blocks: blobBlock(24, 26390, [lo]),
   });
   assert.equal(fingerprintCustomDumpBytes(first), fingerprintCustomDumpBytes(shifted));
   const changed = buildArchive({
@@ -506,25 +600,29 @@ test("a truncated archive is rejected", () => {
  *
  * Each set is: a base dump, the same schema dumped again a second later, a
  * dump after `CREATE TABLE t_early_api.noise` (dump ids move; restore SQL
- * matches), a dump after `UPDATE t_zzz_api.posts SET body = 'changed'`, and a
- * dump after that value is restored and `posts.extra integer` is added.
+ * matches), a dump after restoring that base archive into a fresh database
+ * (catalog OIDs move; restore SQL matches), a dump after
+ * `UPDATE t_zzz_api.posts SET body = 'changed'`, and a dump after that value
+ * is restored and `posts.extra integer` is added.
  *
- * `pg_restore` SQL for the base and other-tenant dumps matches once the
- * per-run `\restrict` token `pg_restore` prints is ignored. That token is not
- * stored in the custom archive.
+ * `pg_restore` SQL for the base, other-tenant, and OID-restored dumps matches
+ * once the per-run `\restrict` token `pg_restore` prints is ignored. That
+ * token is not stored in the custom archive.
  */
 async function assertRealSharedDumpSet(prefix: string): Promise<void> {
   const read = (name: string) => readFile(path.join(fixtures, `${prefix}${name}.dump`));
-  const [base, later, other, data, schema] = await Promise.all([
+  const [base, later, other, oidRestored, data, schema] = await Promise.all([
     read("unchanged-base"),
     read("unchanged-later"),
     read("unchanged-other-tenant"),
+    read("unchanged-oid-restored"),
     read("data-changed"),
     read("schema-changed"),
   ]);
   const baseFingerprint = fingerprintCustomDumpBytes(base);
   assert.equal(fingerprintCustomDumpBytes(later), baseFingerprint);
   assert.equal(fingerprintCustomDumpBytes(other), baseFingerprint);
+  assert.equal(fingerprintCustomDumpBytes(oidRestored), baseFingerprint);
   assert.notEqual(fingerprintCustomDumpBytes(data), baseFingerprint);
   assert.notEqual(fingerprintCustomDumpBytes(schema), baseFingerprint);
   assert.notEqual(fingerprintCustomDumpBytes(data), fingerprintCustomDumpBytes(schema));
@@ -532,13 +630,17 @@ async function assertRealSharedDumpSet(prefix: string): Promise<void> {
     await fingerprintCustomDumpFile(path.join(fixtures, `${prefix}unchanged-other-tenant.dump`)),
     baseFingerprint,
   );
+  assert.equal(
+    await fingerprintCustomDumpFile(path.join(fixtures, `${prefix}unchanged-oid-restored.dump`)),
+    baseFingerprint,
+  );
 }
 
-test("unchanged pg_dump 16 of a shared schema matches when another tenant adds a table", async () => {
+test("unchanged pg_dump 16 of a shared schema matches dump-id shifts and OID restore", async () => {
   await assertRealSharedDumpSet("shared-");
 });
 
-test("unchanged pg_dump 17 of a shared schema matches when another tenant adds a table", async () => {
+test("unchanged pg_dump 17 of a shared schema matches dump-id shifts and OID restore", async () => {
   await assertRealSharedDumpSet("pg17-shared-");
 });
 
@@ -551,6 +653,7 @@ test("file fingerprint matches the in-memory fingerprint", async () => {
   const sidecar = formatFingerprintSidecar(fingerprintCustomDumpBytes(before));
   assert.equal(parseFingerprintSidecar(sidecar), fingerprintCustomDumpBytes(before));
   assert.equal(sidecar.startsWith(`${BACKUP_FINGERPRINT_SIDECAR_VERSION} `), true);
+  assert.equal(parseFingerprintSidecar(`flux-pgdump-custom-v2 ${"ab".repeat(32)}\n`), null);
   assert.equal(parseFingerprintSidecar(`flux-pgdump-custom-v1 ${"ab".repeat(32)}\n`), null);
   assert.equal(parseFingerprintSidecar(`flux-pgdump-custom-v0 ${"ab".repeat(32)}\n`), null);
   await rm(dir, { recursive: true, force: true });
