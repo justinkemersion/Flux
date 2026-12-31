@@ -252,6 +252,70 @@ test("shared-cluster dump ids and offsets do not change the fingerprint", () => 
   }
 });
 
+test("a DATABASE PROPERTIES entry does not change the fingerprint", () => {
+  for (const minor of [16, 15] as const) {
+    const { before } = sharedPair(minor);
+    const withProperties = buildArchive({
+      minor,
+      timestamps: evening,
+      entries: [
+        entry({
+          dumpId: 3,
+          desc: "DATABASE PROPERTIES",
+          tag: "flux",
+          tableoid: "1262",
+          oid: "16385",
+          defn: "ALTER ROLE t_bbbbbbbbbbbb_role IN DATABASE flux SET statement_timeout TO '5000ms';",
+          namespace: null,
+          relkind: 0,
+          offset: 0,
+        }),
+        entry({
+          dumpId: 4,
+          desc: "SCHEMA",
+          tag: "t_zzz_api",
+          tableoid: "2615",
+          oid: "16387",
+          defn: "CREATE SCHEMA t_zzz_api;",
+          namespace: null,
+          relkind: 0,
+          deps: ["70"],
+          offset: 0,
+        }),
+        entry({
+          dumpId: 10,
+          desc: "TABLE",
+          tag: "users",
+          oid: "16388",
+          defn: "CREATE TABLE t_zzz_api.users (\n    id integer\n);",
+          deps: ["4", "70"],
+          offset: 80,
+        }),
+        entry({
+          dumpId: 999,
+          hadDumper: 1,
+          desc: "TABLE DATA",
+          tag: "users",
+          tableoid: "0",
+          oid: "16388",
+          defn: "",
+          copyStmt: "COPY t_zzz_api.users (id) FROM stdin;",
+          deps: ["10", "4"],
+          offsetFlag: 2,
+          offset: 400,
+        }),
+      ],
+      blocks: dataBlock(999, copyData),
+    });
+    assert.equal(before.equals(withProperties), false);
+    assert.equal(
+      fingerprintCustomDumpBytes(before),
+      fingerprintCustomDumpBytes(withProperties),
+      `archive 1.${String(minor)}`,
+    );
+  }
+});
+
 test("catalog OIDs do not change the fingerprint", () => {
   for (const minor of [16, 15] as const) {
     const { before } = sharedPair(minor);
@@ -636,12 +700,35 @@ async function assertRealSharedDumpSet(prefix: string): Promise<void> {
   );
 }
 
+async function assertRoleSettingDumpPair(prefix: string): Promise<void> {
+  const base = await readFile(path.join(fixtures, `${prefix}unchanged-role-base.dump`));
+  const withSetting = await readFile(
+    path.join(fixtures, `${prefix}unchanged-role-setting.dump`),
+  );
+  const baseFingerprint = fingerprintCustomDumpBytes(base);
+  assert.equal(fingerprintCustomDumpBytes(withSetting), baseFingerprint);
+  assert.equal(
+    await fingerprintCustomDumpFile(
+      path.join(fixtures, `${prefix}unchanged-role-setting.dump`),
+    ),
+    baseFingerprint,
+  );
+}
+
 test("unchanged pg_dump 16 of a shared schema matches dump-id shifts and OID restore", async () => {
   await assertRealSharedDumpSet("shared-");
 });
 
 test("unchanged pg_dump 17 of a shared schema matches dump-id shifts and OID restore", async () => {
   await assertRealSharedDumpSet("pg17-shared-");
+});
+
+test("unchanged pg_dump 16 matches after another role gets an IN DATABASE setting", async () => {
+  await assertRoleSettingDumpPair("shared-");
+});
+
+test("unchanged pg_dump 17 matches after another role gets an IN DATABASE setting", async () => {
+  await assertRoleSettingDumpPair("pg17-shared-");
 });
 
 test("file fingerprint matches the in-memory fingerprint", async () => {
@@ -653,6 +740,7 @@ test("file fingerprint matches the in-memory fingerprint", async () => {
   const sidecar = formatFingerprintSidecar(fingerprintCustomDumpBytes(before));
   assert.equal(parseFingerprintSidecar(sidecar), fingerprintCustomDumpBytes(before));
   assert.equal(sidecar.startsWith(`${BACKUP_FINGERPRINT_SIDECAR_VERSION} `), true);
+  assert.equal(parseFingerprintSidecar(`flux-pgdump-custom-v3 ${"ab".repeat(32)}\n`), null);
   assert.equal(parseFingerprintSidecar(`flux-pgdump-custom-v2 ${"ab".repeat(32)}\n`), null);
   assert.equal(parseFingerprintSidecar(`flux-pgdump-custom-v1 ${"ab".repeat(32)}\n`), null);
   assert.equal(parseFingerprintSidecar(`flux-pgdump-custom-v0 ${"ab".repeat(32)}\n`), null);
