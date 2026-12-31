@@ -15,27 +15,31 @@
  * decimal form gains a digit. None of that is schema or row data: `pg_restore`
  * SQL for the tenant stays the same.
  *
- * The fingerprint hashes schema text, catalog identity, and table-data bytes.
+ * The fingerprint hashes schema text, owners, and table-data bytes.
  * Header timestamps are skipped. Dump IDs are rewritten to each entry's
  * position in this archive, dependency lists are sorted after that rewrite,
  * and IDs that point outside the archive are counted and then dropped. Offsets
- * are not hashed. Compressed members are zlib `deflateInit` streams (no gzip
- * mtime), so identical rows hash the same while a compressor or `pg_dump`
- * version change still stores a fresh backup. Custom format has no `\restrict`
- * key; `pg_restore` prints one only when it emits SQL.
+ * are not hashed. Catalog object OIDs (`pg_restore -l` prints them beside each
+ * TOC entry) are not hashed: dropping and recreating the same schema, or
+ * restoring it into a cluster, assigns new OIDs while `pg_restore` SQL stays
+ * the same. Large-object OIDs are skipped the same way; the blob bytes still
+ * count, in sorted order. Compressed members are zlib `deflateInit` streams
+ * (no gzip mtime), so identical rows hash the same while a compressor or
+ * `pg_dump` version change still stores a fresh backup. Custom format has no
+ * `\restrict` key; `pg_restore` prints one only when it emits SQL.
  *
  * The digest is stored in a sidecar `<dump-path>.fingerprint`
- * (`flux-pgdump-custom-v2` plus 64 hex chars). `flux-pgdump-custom-v1` sidecars
- * hashed the raw archive with header timestamps zeroed, so they do not match
- * this digest. The reader rejects them and the scheduler hashes the local dump
- * again. The catalog `checksum_sha256` is still the raw file hash. No catalog
- * migration.
+ * (`flux-pgdump-custom-v3` plus 64 hex chars). `flux-pgdump-custom-v1` sidecars
+ * hashed the raw archive with header timestamps zeroed. `flux-pgdump-custom-v2`
+ * sidecars included catalog OIDs. Neither matches this digest. The reader
+ * rejects them and the scheduler hashes the local dump again. The catalog
+ * `checksum_sha256` is still the raw file hash. No catalog migration.
  */
 import { createHash, type Hash } from "node:crypto";
 import { readSync } from "node:fs";
 import { open, readFile, writeFile } from "node:fs/promises";
 
-export const BACKUP_FINGERPRINT_SIDECAR_VERSION = "flux-pgdump-custom-v2";
+export const BACKUP_FINGERPRINT_SIDECAR_VERSION = "flux-pgdump-custom-v3";
 
 const MIN_ARCHIVE_MINOR = 15;
 const MAX_ARCHIVE_MINOR = 16;
@@ -347,6 +351,12 @@ function hashPayload(hash: Hash, reader: ArchiveReader, intSize: number): void {
   }
 }
 
+function digestPayload(reader: ArchiveReader, intSize: number): string {
+  const hash = createHash("sha256");
+  hashPayload(hash, reader, intSize);
+  return hash.digest("hex");
+}
+
 function hashDataBlocks(
   hash: Hash,
   reader: ArchiveReader,
@@ -369,12 +379,15 @@ function hashDataBlocks(
       continue;
     }
     if (blockType === BLK_BLOBS) {
+      const blobs: string[] = [];
       for (;;) {
         const oid = readInt(reader, header.intSize);
-        addInt(hash, oid);
         if (oid === 0) break;
-        hashPayload(hash, reader, header.intSize);
+        blobs.push(digestPayload(reader, header.intSize));
       }
+      blobs.sort();
+      addInt(hash, blobs.length);
+      for (const digest of blobs) hash.update(digest);
       continue;
     }
     throw new DumpFingerprintError(
@@ -392,7 +405,7 @@ function fingerprintReader(reader: ArchiveReader): string {
   });
 
   const hash = createHash("sha256");
-  hash.update("flux-pgdump-custom-v2\0");
+  hash.update("flux-pgdump-custom-v3\0");
   addInt(hash, header.major);
   addInt(hash, header.minor);
   addInt(hash, header.rev);
@@ -409,7 +422,6 @@ function fingerprintReader(reader: ArchiveReader): string {
     addInt(hash, index + 1);
     addInt(hash, entry.hadDumper);
     addStr(hash, entry.tableoid);
-    addStr(hash, entry.oid);
     addStr(hash, entry.tag);
     addStr(hash, entry.desc);
     addInt(hash, entry.section);
