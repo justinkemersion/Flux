@@ -16,30 +16,37 @@
  * SQL for the tenant stays the same.
  *
  * The fingerprint hashes schema text, owners, and table-data bytes.
- * Header timestamps are skipped. Dump IDs are rewritten to each entry's
+ * Header timestamps are skipped. Dump IDs are rewritten to each kept entry's
  * position in this archive, dependency lists are sorted after that rewrite,
- * and IDs that point outside the archive are counted and then dropped. Offsets
- * are not hashed. Catalog object OIDs (`pg_restore -l` prints them beside each
- * TOC entry) are not hashed: dropping and recreating the same schema, or
- * restoring it into a cluster, assigns new OIDs while `pg_restore` SQL stays
- * the same. Large-object OIDs are skipped the same way; the blob bytes still
- * count, in sorted order. Compressed members are zlib `deflateInit` streams
- * (no gzip mtime), so identical rows hash the same while a compressor or
- * `pg_dump` version change still stores a fresh backup. Custom format has no
- * `\restrict` key; `pg_restore` prints one only when it emits SQL.
+ * and IDs that point outside the kept entries are counted and then dropped.
+ * Offsets are not hashed. Catalog object OIDs (`pg_restore -l` prints them
+ * beside each TOC entry) are not hashed: dropping and recreating the same
+ * schema, or restoring it into a cluster, assigns new OIDs while `pg_restore`
+ * SQL stays the same. Large-object OIDs are skipped the same way; the blob
+ * bytes still count, in sorted order. `DATABASE` and `DATABASE PROPERTIES`
+ * TOC entries are omitted, and later entries are renumbered without them.
+ * `pg_dump --schema` still writes those cluster entries, and `DATABASE
+ * PROPERTIES` records every `ALTER ROLE … IN DATABASE` setting on the shared
+ * database. Provisioning another tenant adds such a setting, which changes
+ * this project's archive while `pg_restore -f -` SQL stays the same: that SQL
+ * prints database properties only with `--create`. Compressed members are
+ * zlib `deflateInit` streams (no gzip mtime), so identical rows hash the same
+ * while a compressor or `pg_dump` version change still stores a fresh backup.
+ * Custom format has no `\restrict` key; `pg_restore` prints one only when it
+ * emits SQL.
  *
  * The digest is stored in a sidecar `<dump-path>.fingerprint`
- * (`flux-pgdump-custom-v3` plus 64 hex chars). `flux-pgdump-custom-v1` sidecars
- * hashed the raw archive with header timestamps zeroed. `flux-pgdump-custom-v2`
- * sidecars included catalog OIDs. Neither matches this digest. The reader
- * rejects them and the scheduler hashes the local dump again. The catalog
- * `checksum_sha256` is still the raw file hash. No catalog migration.
+ * (`flux-pgdump-custom-v4` plus 64 hex chars). Earlier sidecars do not match
+ * this digest: v1 hashed the raw archive with header timestamps zeroed, v2
+ * included catalog OIDs, and v3 included `DATABASE` and `DATABASE PROPERTIES`.
+ * The reader rejects them and the scheduler hashes the local dump again. The
+ * catalog `checksum_sha256` is still the raw file hash. No catalog migration.
  */
 import { createHash, type Hash } from "node:crypto";
 import { readSync } from "node:fs";
 import { open, readFile, writeFile } from "node:fs/promises";
 
-export const BACKUP_FINGERPRINT_SIDECAR_VERSION = "flux-pgdump-custom-v3";
+export const BACKUP_FINGERPRINT_SIDECAR_VERSION = "flux-pgdump-custom-v4";
 
 const MIN_ARCHIVE_MINOR = 15;
 const MAX_ARCHIVE_MINOR = 16;
@@ -396,16 +403,26 @@ function hashDataBlocks(
   }
 }
 
+function tocDesc(entry: TocEntry): string {
+  return entry.desc?.toString("utf8") ?? "";
+}
+
+/** Cluster catalog entries `pg_dump --schema` still writes. Not tenant schema or rows. */
+function isClusterPreambleEntry(entry: TocEntry): boolean {
+  const desc = tocDesc(entry);
+  return desc === "DATABASE" || desc === "DATABASE PROPERTIES";
+}
+
 function fingerprintReader(reader: ArchiveReader): string {
   const header = readHeader(reader);
-  const entries = readToc(reader, header);
+  const entries = readToc(reader, header).filter((entry) => !isClusterPreambleEntry(entry));
   const ordinalByDumpId = new Map<number, number>();
   entries.forEach((entry, index) => {
     ordinalByDumpId.set(entry.dumpId, index + 1);
   });
 
   const hash = createHash("sha256");
-  hash.update("flux-pgdump-custom-v3\0");
+  hash.update("flux-pgdump-custom-v4\0");
   addInt(hash, header.major);
   addInt(hash, header.minor);
   addInt(hash, header.rev);
